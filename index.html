@@ -9,12 +9,13 @@
     body { margin: 0; height: 100vh; display: flex; flex-direction: column; font-family: sans-serif; }
     h1 { margin: 0; padding: 12px 16px; font-size: 1.2rem; background: #1f3a5f; color: white; }
     #map { flex: 1; }
+    .bus-icon { font-size: 26px; line-height: 30px; text-align: center; }
   </style>
 </head>
 <body>
   <h1>Selçuk University Campus Bus Tracker</h1>
   <div id="map"></div>
-
+  
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
    // Create the map, centered on campus
@@ -26,11 +27,8 @@ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
 }).addTo(map);
 
 // Helper: click anywhere on the map to see its coordinates (we'll remove this later)
-map.on('click', (e) => {
-  const lat = e.latlng.lat.toFixed(5);
-  const lng = e.latlng.lng.toFixed(5);
-  L.popup().setLatLng(e.latlng).setContent(`[${lat}, ${lng}]`).openOn(map);
-});
+
+
 
 // Bus stops (fake positions for now, we'll replace them with real ones)
 const stops = [
@@ -45,36 +43,86 @@ stops.forEach((stop) => {
   L.marker(stop.coords).addTo(map).bindPopup(stop.name);
 });
 
-// The route: all the stops in order, then back to the first one
-const route = stops.map((stop) => stop.coords);
-route.push(stops[0].coords);
-L.polyline(route, { color: '#1f3a5f', weight: 4 }).addTo(map);
 
-// The bus: a red dot that starts at the first stop
-const bus = L.circleMarker(route[0], {
-  radius: 9, color: 'red', fillColor: 'red', fillOpacity: 1
-}).addTo(map).bindPopup('Bus 1');
+// The route: points you recorded along the real road, in driving order
+const route = [
+  [38.02098, 32.51492],
+  [38.02347, 32.51482],
+  [38.02744, 32.51481],
+  [38.02885, 32.5148],
+  [38.03038, 32.51281],
+  [38.02883, 32.51084],
+  [38.02794, 32.51207],
+  [38.02757, 32.51215],
+  [38.02692, 32.5115],
+  [38.0262, 32.51148],
+  [38.02472, 32.50957],
+  [38.02438, 32.5094],
+  [38.02419, 32.50904],
+  [38.02352, 32.50814],
+  [38.02466, 32.50665],
+  [38.02268, 32.50418],
+  [38.02257, 32.50407],
+  [38.02198, 32.50434],
+  [38.02142, 32.50485],
+  [38.02106, 32.50547],
+  [38.01993, 32.50807],
+  [38.01975, 32.50847],
+  [38.02147, 32.51057],
+  [38.02356, 32.50813],
+  [38.02429, 32.50907],
+  [38.02439, 32.50936],
+  [38.02452, 32.50944],
+  [38.02256, 32.51191],
+  [38.02051, 32.5145],
+];
+route.push(route[0]); // back to the start, so the bus loops forever
 
-let segment = 0;   // which stretch of the route the bus is on
-let progress = 0;  // how far along that stretch (0 = start, 1 = end)
+L.polyline(route, { color: '#1d3a5f', weight: 4, dashArray: '10, 10' }).addTo(map);
 
-function moveBus() {
+// The bus: a red dot
+const busIcon = L.divIcon({
+  html: '🚌',
+  className: 'bus-icon',
+  iconSize: [30, 30],
+  iconAnchor: [15, 15]
+});
+
+const bus = L.marker(route[0], { icon: busIcon, zIndexOffset: 1000 })
+  .addTo(map)
+  .bindPopup('Bus 1');
+
+const SPEED = 30;   // meters per second (fast on purpose, so it's easy to watch)
+
+let segment = 0;    // which stretch of the route the bus is on
+let progress = 0;   // 0 = start of the stretch, 1 = end of it
+let lastTime = null;
+
+function moveBus(time) {
+  if (lastTime === null) lastTime = time;
+  const seconds = Math.min((time - lastTime) / 1000, 0.1);
+  lastTime = time;
+
+  // Move forward by (speed x time), measured against the stretch's real length
   const from = route[segment];
   const to = route[segment + 1];
+  progress += (SPEED * seconds) / map.distance(from, to);
 
-  // Position = start + (distance to the next point * progress)
-  const lat = from[0] + (to[0] - from[0]) * progress;
-  const lng = from[1] + (to[1] - from[1]) * progress;
-  bus.setLatLng([lat, lng]);
-
-  progress += 0.01;
   if (progress >= 1) {
     progress = 0;
-    segment = (segment + 1) % (route.length - 1); // wrap around to the start
+    segment = (segment + 1) % (route.length - 1);
   }
-}
 
-setInterval(moveBus, 50); // run moveBus every 50 milliseconds
+  const a = route[segment];
+  const b = route[segment + 1];
+  bus.setLatLng([
+    a[0] + (b[0] - a[0]) * progress,
+    a[1] + (b[1] - a[1]) * progress
+  ]);
+
+  requestAnimationFrame(moveBus);
+}
+requestAnimationFrame(moveBus);
   </script>
 </body>
 </html>
