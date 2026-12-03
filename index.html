@@ -17,17 +17,64 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
-    // Create the map, centered on campus (latitude, longitude), zoom level 15
-    const map = L.map('map').setView([38.025, 32.510], 15);
+   // Create the map, centered on campus
+const map = L.map('map').setView([38.025, 32.510], 15);
 
-    // Load the map pictures (tiles) from OpenStreetMap
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 }).addTo(map);
 
-    // Drop a test marker on campus
-    L.marker([38.025, 32.510]).addTo(map).bindPopup('Selçuk University');
+// Helper: click anywhere on the map to see its coordinates (we'll remove this later)
+map.on('click', (e) => {
+  const lat = e.latlng.lat.toFixed(5);
+  const lng = e.latlng.lng.toFixed(5);
+  L.popup().setLatLng(e.latlng).setContent(`[${lat}, ${lng}]`).openOn(map);
+});
+
+// Bus stops (fake positions for now, we'll replace them with real ones)
+const stops = [
+  { name: 'Eczacilik Fakulte', coords: [38.02321, 32.51485] },
+  { name: 'Vet Fakaulte', coords:[38.02879, 32.51376] },
+  { name: 'Ziraat Fakulte', coords: [38.02888, 32.51093]},
+  { name: 'Muhendislik Fakulte', coords: [38.02587, 32.51118] },
+];
+
+// Draw each stop on the map
+stops.forEach((stop) => {
+  L.marker(stop.coords).addTo(map).bindPopup(stop.name);
+});
+
+// The route: all the stops in order, then back to the first one
+const route = stops.map((stop) => stop.coords);
+route.push(stops[0].coords);
+L.polyline(route, { color: '#1f3a5f', weight: 4 }).addTo(map);
+
+// The bus: a red dot that starts at the first stop
+const bus = L.circleMarker(route[0], {
+  radius: 9, color: 'red', fillColor: 'red', fillOpacity: 1
+}).addTo(map).bindPopup('Bus 1');
+
+let segment = 0;   // which stretch of the route the bus is on
+let progress = 0;  // how far along that stretch (0 = start, 1 = end)
+
+function moveBus() {
+  const from = route[segment];
+  const to = route[segment + 1];
+
+  // Position = start + (distance to the next point * progress)
+  const lat = from[0] + (to[0] - from[0]) * progress;
+  const lng = from[1] + (to[1] - from[1]) * progress;
+  bus.setLatLng([lat, lng]);
+
+  progress += 0.01;
+  if (progress >= 1) {
+    progress = 0;
+    segment = (segment + 1) % (route.length - 1); // wrap around to the start
+  }
+}
+
+setInterval(moveBus, 50); // run moveBus every 50 milliseconds
   </script>
 </body>
 </html>
